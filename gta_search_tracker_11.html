@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GTA V Search Tracker</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap');
+:root{--bg:#080b10;--panel:#0f1318;--border:#1c2330;--accent:#00cfff;--thorough:#00ff78;--light:#ffd200;--none:#ff3c3c;--text:#b8ccd8;--dim:#3a4a58;--ocean:#1862ad;}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden;user-select:none;}
+header{display:flex;align-items:center;gap:12px;padding:7px 14px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;}
+header h1{font-size:1.1rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--accent);text-shadow:0 0 18px rgba(0,207,255,0.5);}
+.online-dot{width:8px;height:8px;border-radius:50%;background:#555;flex-shrink:0;transition:background 0.3s;}
+.online-dot.on{background:#00ff78;box-shadow:0 0 6px #00ff78;}
+.online-badge{font-family:'Share Tech Mono',monospace;font-size:0.68rem;color:var(--dim);white-space:nowrap;}
+.header-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.hbtn{padding:4px 10px;background:transparent;border:1px solid var(--border);color:var(--dim);font-family:'Rajdhani',sans-serif;font-size:0.72rem;cursor:pointer;letter-spacing:1px;text-transform:uppercase;border-radius:2px;transition:all 0.15s;}
+.hbtn:hover{border-color:var(--thorough);color:var(--thorough);}
+.hbtn.accent{border-color:var(--accent);color:var(--accent);}
+.hbtn.accent:hover{background:rgba(0,207,255,0.1);}
+.toolbar{display:flex;align-items:center;gap:8px;padding:6px 14px;background:#0a0d12;border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;}
+.lbl{font-size:0.68rem;letter-spacing:2px;color:var(--dim);text-transform:uppercase;white-space:nowrap;}
+.mode-btn{display:flex;align-items:center;gap:7px;padding:5px 11px;border:2px solid transparent;background:var(--panel);color:var(--text);font-family:'Rajdhani',sans-serif;font-size:0.8rem;font-weight:600;letter-spacing:1px;cursor:pointer;text-transform:uppercase;transition:all 0.15s;border-radius:2px;white-space:nowrap;}
+.swatch{width:16px;height:9px;border-radius:3px;flex-shrink:0;}
+.mode-btn[data-mode="pan"] .swatch,.mode-btn[data-mode="erase"] .swatch,.mode-btn[data-mode="poi"] .swatch{font-size:13px;width:auto;height:auto;background:none;}
+.mode-btn[data-mode="thorough"] .swatch{background:var(--thorough);box-shadow:0 0 8px var(--thorough);}
+.mode-btn[data-mode="light"]    .swatch{background:var(--light);box-shadow:0 0 8px var(--light);}
+.mode-btn[data-mode="none"]     .swatch{background:var(--none);box-shadow:0 0 8px var(--none);}
+.mode-btn.active[data-mode="pan"]     {border-color:#888;color:#ccc;}
+.mode-btn.active[data-mode="thorough"]{border-color:var(--thorough);color:var(--thorough);background:rgba(0,255,120,0.08);}
+.mode-btn.active[data-mode="light"]   {border-color:var(--light);color:var(--light);background:rgba(255,210,0,0.08);}
+.mode-btn.active[data-mode="none"]    {border-color:var(--none);color:var(--none);background:rgba(255,60,60,0.08);}
+.mode-btn.active[data-mode="erase"]   {border-color:#888;color:#ccc;}
+.mode-btn.active[data-mode="poi"]     {border-color:var(--accent);color:var(--accent);background:rgba(0,207,255,0.08);}
+.sep{width:1px;height:22px;background:var(--border);flex-shrink:0;}
+.size-group{display:flex;align-items:center;gap:6px;}
+input[type=range]{-webkit-appearance:none;width:72px;height:4px;background:var(--border);border-radius:2px;outline:none;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;background:var(--accent);border-radius:50%;cursor:pointer;}
+.zoom-group{display:flex;align-items:center;gap:4px;margin-left:auto;}
+.zbtn{width:26px;height:26px;background:var(--panel);border:1px solid var(--border);color:var(--text);font-size:1.1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:2px;transition:all 0.15s;font-family:monospace;}
+.zbtn:hover{border-color:var(--accent);color:var(--accent);}
+.zpct{font-family:'Share Tech Mono',monospace;font-size:0.72rem;color:var(--dim);min-width:30px;text-align:center;}
+.action-btn{padding:4px 10px;background:transparent;border:1px solid var(--border);color:var(--dim);font-family:'Rajdhani',sans-serif;font-size:0.72rem;cursor:pointer;letter-spacing:1px;text-transform:uppercase;border-radius:2px;transition:all 0.15s;}
+.action-btn:hover{border-color:var(--none);color:var(--none);}
+.main-layout{flex:1;display:flex;overflow:hidden;}
+.map-wrap{flex:1;position:relative;overflow:hidden;}
+#map{position:absolute;inset:0;}
+.leaflet-container{background:var(--ocean)!important;}
+#drawCanvas{position:absolute;inset:0;z-index:500;}
+/* POI Panel */
+.poi-panel{width:240px;background:var(--panel);border-left:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;}
+.poi-ph{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-bottom:1px solid var(--border);}
+.poi-ph>span:first-child{font-size:0.72rem;letter-spacing:2px;text-transform:uppercase;color:var(--accent);font-weight:700;}
+.poi-count{font-family:'Share Tech Mono',monospace;font-size:0.7rem;color:var(--dim);background:var(--bg);padding:2px 7px;border-radius:10px;}
+.poi-list{flex:1;overflow-y:auto;padding:6px;}
+.poi-list::-webkit-scrollbar{width:4px;}
+.poi-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+.poi-item{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid transparent;border-radius:3px;cursor:pointer;transition:all 0.12s;margin-bottom:3px;}
+.poi-item:hover{background:rgba(0,207,255,0.06);border-color:var(--border);}
+.poi-item.selected{background:rgba(0,207,255,0.1);border-color:var(--accent);}
+.poi-item-info{flex:1;overflow:hidden;}
+.poi-item-label{font-size:0.82rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.poi-item-meta{font-size:0.65rem;color:var(--dim);display:flex;align-items:center;gap:5px;margin-top:1px;}
+.img-badge{background:rgba(0,207,255,0.15);color:var(--accent);border-radius:2px;padding:1px 4px;font-size:0.6rem;letter-spacing:0.5px;}
+.poi-item-del{background:none;border:none;color:var(--dim);cursor:pointer;font-size:0.75rem;padding:2px 5px;border-radius:2px;flex-shrink:0;}
+.poi-item-del:hover{color:var(--none);}
+.poi-empty{text-align:center;padding:30px 16px;color:var(--dim);font-size:0.75rem;letter-spacing:1px;line-height:1.8;}
+.poi-color-bar{padding:8px 10px;border-top:1px solid var(--border);display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.color-dot{width:18px;height:18px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:all 0.12s;flex-shrink:0;}
+.color-dot.active{border-color:#fff;transform:scale(1.2);}
+
+/* ── POI MODAL ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.82);z-index:3000;display:none;align-items:center;justify-content:center;}
+.modal-overlay.open{display:flex;}
+.modal{background:var(--panel);border:1px solid var(--accent);box-shadow:0 0 50px rgba(0,207,255,0.15);padding:24px;width:460px;max-width:96vw;border-radius:4px;max-height:90vh;overflow-y:auto;}
+.modal h3{font-size:0.9rem;letter-spacing:2px;text-transform:uppercase;color:var(--accent);margin-bottom:16px;}
+.modal input[type=text]{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:'Rajdhani',sans-serif;font-size:1rem;padding:8px 12px;outline:none;border-radius:2px;margin-bottom:12px;transition:border-color 0.15s;}
+.modal input[type=text]:focus{border-color:var(--accent);}
+.modal-colors{display:flex;gap:10px;margin-bottom:16px;align-items:center;}
+.modal-colors span{font-size:0.68rem;letter-spacing:1px;color:var(--dim);text-transform:uppercase;}
+/* Image upload area */
+.img-upload-area{border:2px dashed var(--border);border-radius:4px;padding:18px;text-align:center;cursor:pointer;transition:all 0.2s;margin-bottom:14px;position:relative;}
+.img-upload-area:hover,.img-upload-area.drag-over{border-color:var(--accent);background:rgba(0,207,255,0.05);}
+.img-upload-area input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.img-upload-label{font-size:0.78rem;color:var(--dim);letter-spacing:0.5px;pointer-events:none;}
+.img-upload-label span{color:var(--accent);}
+.img-previews{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px;margin-bottom:14px;}
+.img-thumb-wrap{position:relative;aspect-ratio:1;border-radius:3px;overflow:hidden;border:1px solid var(--border);}
+.img-thumb-wrap img{width:100%;height:100%;object-fit:cover;display:block;}
+.img-thumb-remove{position:absolute;top:3px;right:3px;background:rgba(0,0,0,0.7);border:none;color:#fff;font-size:12px;width:20px;height:20px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background 0.15s;}
+.img-thumb-remove:hover{background:var(--none);}
+.modal-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:4px;}
+.mbtn{padding:7px 18px;font-family:'Rajdhani',sans-serif;font-size:0.85rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;cursor:pointer;border-radius:2px;transition:all 0.15s;}
+.mbtn.ok{background:var(--accent);color:#000;border:none;}
+.mbtn.ok:hover{opacity:0.85;}
+.mbtn.cancel{background:transparent;border:1px solid var(--border);color:var(--dim);}
+.mbtn.cancel:hover{border-color:var(--none);color:var(--none);}
+
+/* ── LIGHTBOX ── */
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,0.93);z-index:5000;display:none;flex-direction:column;}
+#lightbox.open{display:flex;}
+.lb-header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;flex-shrink:0;border-bottom:1px solid rgba(255,255,255,0.08);}
+.lb-title{font-size:1.1rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#fff;}
+.lb-meta{font-size:0.72rem;color:rgba(255,255,255,0.4);margin-top:2px;letter-spacing:0.5px;}
+.lb-close{background:none;border:none;color:rgba(255,255,255,0.5);font-size:1.4rem;cursor:pointer;padding:4px 8px;border-radius:2px;transition:color 0.15s;line-height:1;}
+.lb-close:hover{color:#fff;}
+.lb-main{flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;padding:20px 70px;}
+.lb-img-wrap{max-width:100%;max-height:100%;display:flex;align-items:center;justify-content:center;}
+.lb-img-wrap img{max-width:100%;max-height:calc(100vh - 180px);object-fit:contain;border-radius:3px;box-shadow:0 8px 60px rgba(0,0,0,0.6);}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(0,0,0,0.55);border:1px solid rgba(255,255,255,0.15);color:#fff;font-size:1.3rem;width:42px;height:42px;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:2px;transition:all 0.15s;user-select:none;}
+.lb-nav:hover{background:rgba(255,255,255,0.15);}
+.lb-nav.prev{left:14px;}
+.lb-nav.next{right:14px;}
+.lb-nav:disabled{opacity:0.2;cursor:default;}
+.lb-footer{padding:12px 20px;flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:10px;border-top:1px solid rgba(255,255,255,0.08);}
+.lb-thumb{width:54px;height:54px;object-fit:cover;border-radius:3px;cursor:pointer;opacity:0.45;border:2px solid transparent;transition:all 0.15s;flex-shrink:0;}
+.lb-thumb.active{opacity:1;border-color:var(--accent);}
+.lb-counter{font-family:'Share Tech Mono',monospace;font-size:0.72rem;color:rgba(255,255,255,0.4);position:absolute;bottom:80px;right:20px;}
+/* No-image state in lightbox */
+.lb-info-only{padding:30px 40px;text-align:center;}
+.lb-info-only .lb-big-label{font-size:1.4rem;font-weight:700;letter-spacing:2px;color:#fff;margin-bottom:8px;}
+.lb-info-only .lb-by{font-size:0.8rem;color:rgba(255,255,255,0.4);}
+.lb-info-only .lb-no-img{font-size:0.75rem;color:rgba(255,255,255,0.25);margin-top:20px;}
+
+/* Setup panel */
+#setupPanel{position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:4000;display:flex;align-items:center;justify-content:center;}
+#setupPanel.hidden{display:none;}
+.setup-box{background:var(--panel);border:1px solid var(--accent);border-radius:4px;padding:28px;max-width:520px;width:100%;box-shadow:0 0 60px rgba(0,207,255,0.15);}
+.setup-box h2{font-size:1rem;letter-spacing:3px;text-transform:uppercase;color:var(--accent);margin-bottom:6px;}
+.setup-box .sub{font-size:0.72rem;color:var(--dim);margin-bottom:20px;letter-spacing:1px;}
+.field-label{font-size:0.68rem;letter-spacing:2px;color:var(--dim);text-transform:uppercase;margin-bottom:5px;}
+.field-row{margin-bottom:14px;}
+.field-row input{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);font-family:'Share Tech Mono',monospace;font-size:0.75rem;padding:8px 12px;outline:none;border-radius:2px;transition:border-color 0.15s;}
+.field-row input:focus{border-color:var(--accent);}
+.field-row input.name-input{font-family:'Rajdhani',sans-serif;font-size:1rem;}
+.status-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg);border:1px solid var(--border);border-radius:2px;margin-bottom:16px;font-family:'Share Tech Mono',monospace;font-size:0.72rem;color:var(--dim);}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#555;flex-shrink:0;}
+.status-dot.ok{background:var(--thorough);box-shadow:0 0 6px var(--thorough);}
+.status-dot.err{background:var(--none);}
+.leaflet-control-zoom{display:none;}
+#cursorRing{position:fixed;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);z-index:9999;display:none;}
+.hint{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);font-family:'Share Tech Mono',monospace;font-size:0.6rem;color:rgba(255,255,255,0.22);letter-spacing:1px;pointer-events:none;white-space:nowrap;z-index:600;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⬡ GTA V Search Tracker</h1>
+  <div class="online-dot" id="onlineDot"></div>
+  <span class="online-badge" id="onlineBadge">Offline</span>
+  <div class="header-right">
+    <button class="hbtn" id="syncHLBtn">⬆ Sync Highlights</button>
+    <button class="hbtn accent" id="openSetup">⚙ Setup</button>
+  </div>
+</header>
+
+<div class="toolbar">
+  <span class="lbl">Mode:</span>
+  <button class="mode-btn" data-mode="pan"><span class="swatch">✋</span>Pan</button>
+  <div class="sep"></div>
+  <button class="mode-btn active" data-mode="thorough"><span class="swatch"></span>Thoroughly</button>
+  <button class="mode-btn" data-mode="light"><span class="swatch"></span>Lightly</button>
+  <button class="mode-btn" data-mode="none"><span class="swatch"></span>Not Searched</button>
+  <div class="sep"></div>
+  <button class="mode-btn" data-mode="erase"><span class="swatch">⌫</span>Eraser</button>
+  <button class="mode-btn" data-mode="poi"><span class="swatch">📍</span>Add POI</button>
+  <div class="sep"></div>
+  <div class="size-group"><span class="lbl">Size</span><input type="range" id="brushSize" min="4" max="60" value="18"></div>
+  <div class="zoom-group">
+    <button class="zbtn" id="zOut">−</button>
+    <span class="zpct" id="zpct">3/7</span>
+    <button class="zbtn" id="zIn">+</button>
+  </div>
+  <div class="sep"></div>
+  <button class="action-btn" id="clearBtn">Clear My Highlights</button>
+</div>
+
+<div class="main-layout">
+  <div class="map-wrap">
+    <div id="map"></div>
+    <canvas id="drawCanvas"></canvas>
+    <div class="hint" id="hint">Pan mode — drag to move map</div>
+  </div>
+  <div class="poi-panel">
+    <div class="poi-ph"><span>📍 Shared POIs</span><span class="poi-count" id="poiCount">0</span></div>
+    <div class="poi-list" id="poiList"><div class="poi-empty">No POIs yet.<br>Select "Add POI"<br>and click the map.</div></div>
+    <div class="poi-color-bar">
+      <span class="lbl" style="font-size:0.62rem">Pin:</span>
+      <div class="color-dot active" data-color="#ff4444" style="background:#ff4444"></div>
+      <div class="color-dot" data-color="#ffcc00" style="background:#ffcc00"></div>
+      <div class="color-dot" data-color="#00e5ff" style="background:#00e5ff"></div>
+      <div class="color-dot" data-color="#00ff78" style="background:#00ff78"></div>
+      <div class="color-dot" data-color="#ff8c00" style="background:#ff8c00"></div>
+      <div class="color-dot" data-color="#cc44ff" style="background:#cc44ff"></div>
+      <div class="color-dot" data-color="#ffffff" style="background:#ffffff"></div>
+    </div>
+  </div>
+</div>
+
+<!-- POI Modal -->
+<div class="modal-overlay" id="poiModal">
+  <div class="modal">
+    <h3 id="poiModalTitle">📍 Add Location</h3>
+    <input type="text" id="poiLabelInput" placeholder="Location name..." maxlength="40" autocomplete="off">
+    <div class="modal-colors">
+      <span>Color:</span>
+      <div class="color-dot active" data-color="#ff4444" style="background:#ff4444"></div>
+      <div class="color-dot" data-color="#ffcc00" style="background:#ffcc00"></div>
+      <div class="color-dot" data-color="#00e5ff" style="background:#00e5ff"></div>
+      <div class="color-dot" data-color="#00ff78" style="background:#00ff78"></div>
+      <div class="color-dot" data-color="#ff8c00" style="background:#ff8c00"></div>
+      <div class="color-dot" data-color="#cc44ff" style="background:#cc44ff"></div>
+      <div class="color-dot" data-color="#ffffff" style="background:#ffffff"></div>
+    </div>
+    <!-- Image upload -->
+    <div class="field-label" style="margin-bottom:8px">Images (optional)</div>
+    <div class="img-upload-area" id="imgUploadArea">
+      <input type="file" id="imgFileInput" accept="image/*" multiple>
+      <div class="img-upload-label">📷 <span>Click or drag images here</span><br><span style="font-size:0.65rem;opacity:0.6">Auto-compressed · Multiple allowed</span></div>
+    </div>
+    <div class="img-previews" id="imgPreviews"></div>
+    <div class="modal-btns">
+      <button class="mbtn cancel" id="poiCancel">Cancel</button>
+      <button class="mbtn ok" id="poiConfirm">Place Pin</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox -->
+<div id="lightbox">
+  <div class="lb-header">
+    <div>
+      <div class="lb-title" id="lbTitle"></div>
+      <div class="lb-meta" id="lbMeta"></div>
+    </div>
+    <button class="lb-close" id="lbClose">✕</button>
+  </div>
+  <div class="lb-main" id="lbMain">
+    <button class="lb-nav prev" id="lbPrev">‹</button>
+    <div class="lb-img-wrap" id="lbImgWrap"></div>
+    <button class="lb-nav next" id="lbNext">›</button>
+  </div>
+  <div class="lb-counter" id="lbCounter"></div>
+  <div class="lb-footer" id="lbFooter"></div>
+</div>
+
+<!-- Setup Panel -->
+<div id="setupPanel">
+  <div class="setup-box">
+    <h2>🔥 Firebase Setup</h2>
+    <p class="sub">Connect to share POIs, images &amp; highlights with your crew in real time.</p>
+    <div class="field-row"><div class="field-label">Your Name</div><input type="text" id="cfgName" placeholder="e.g. BigSmokey" maxlength="20" class="name-input" autocomplete="off"></div>
+    <div class="field-row"><div class="field-label">Firebase Database URL</div><input type="text" id="cfgUrl" placeholder="https://YOUR-PROJECT-default-rtdb.firebaseio.com" autocomplete="off"></div>
+    <div class="field-row"><div class="field-label">Firebase API Key</div><input type="text" id="cfgKey" placeholder="AIzaSy..." autocomplete="off"></div>
+    <div class="status-bar" id="statusBar"><div class="status-dot" id="statusDot"></div><span id="statusMsg">Not connected</span></div>
+    <p style="font-size:0.72rem;color:var(--dim);line-height:1.7;margin-bottom:16px;">
+      Free setup (~2 min):<br>
+      1. <a href="https://console.firebase.google.com" target="_blank" style="color:var(--accent)">console.firebase.google.com</a> → Create project<br>
+      2. Realtime Database → Create database → Test mode<br>
+      3. Project Settings → Your apps → Add web app → copy <strong>databaseURL</strong> &amp; <strong>apiKey</strong><br>
+      4. Share this file + same config with your crew
+    </p>
+    <div class="modal-btns">
+      <div style="margin-right:auto;font-size:0.72rem;color:var(--dim)">Or <a href="#" id="skipSetup" style="color:var(--accent)">skip (offline mode)</a></div>
+      <button class="mbtn cancel" id="testConn">Test</button>
+      <button class="mbtn ok" id="saveSetup">Save &amp; Connect</button>
+    </div>
+  </div>
+</div>
+
+<div id="cursorRing"></div>
+
+<script>
+// ─── CONFIG & FIREBASE ────────────────────────────────────────────────────
+var cfg={}, db=null, fbApp=null, online=false;
+var myId = localStorage.getItem('gtav_uid')||('u_'+Math.random().toString(36).slice(2,9));
+localStorage.setItem('gtav_uid', myId);
+var myName='Anonymous';
+
+function loadCfg(){
+  try{cfg=JSON.parse(localStorage.getItem('gtav_cfg')||'{}');}catch(e){cfg={};}
+  myName=cfg.name||'Anonymous';
+  if(cfg.url&&cfg.key) initFirebase(cfg.url,cfg.key);
+}
+function saveCfg(n,u,k){cfg={name:n,url:u,key:k};myName=n||'Anonymous';localStorage.setItem('gtav_cfg',JSON.stringify(cfg));}
+
+function initFirebase(url,key){
+  try{
+    if(fbApp){try{fbApp.delete();}catch(e){}}
+    fbApp=firebase.initializeApp({apiKey:key,databaseURL:url},'gtav_'+Date.now());
+    db=firebase.database(fbApp);
+    db.ref('.info/connected').on('value',function(s){
+      online=!!s.val();
+      document.getElementById('onlineDot').className='online-dot'+(online?' on':'');
+      document.getElementById('onlineBadge').textContent=online?('Connected · '+myName):'Offline (local only)';
+      if(online){listenPOIs();listenHighlights();}
+    });
+  }catch(e){console.error(e);setOnlineUI(false);}
+}
+function setOnlineUI(on){document.getElementById('onlineDot').className='online-dot'+(on?' on':'');document.getElementById('onlineBadge').textContent=on?('Connected · '+myName):'Offline (local only)';}
+
+// ─── MAP ──────────────────────────────────────────────────────────────────
+var map=L.map('map',{crs:L.CRS.Simple,minZoom:2,maxZoom:7,zoomControl:false,attributionControl:false,scrollWheelZoom:true,doubleClickZoom:false});
+L.tileLayer('https://gta5-map.github.io/tiles/road/{z}-{x}_{y}.png',{tileSize:256,minZoom:2,maxZoom:7,noWrap:true,keepBuffer:4}).addTo(map);
+var sw=map.unproject([0,2048],3),ne=map.unproject([2048,0],3),mapBounds=L.latLngBounds(sw,ne);
+map.fitBounds(mapBounds);map.setMaxBounds(mapBounds.pad(0.5));
+map.on('zoomend',function(){document.getElementById('zpct').textContent=map.getZoom()+'/7';});
+document.getElementById('zIn').addEventListener('click',function(){map.zoomIn();});
+document.getElementById('zOut').addEventListener('click',function(){map.zoomOut();});
+
+// ─── DRAW CANVAS ──────────────────────────────────────────────────────────
+var dc=document.getElementById('drawCanvas'),dctx=dc.getContext('2d');
+var myStrokes=[],allHighlights={};
+function resizeDC(){dc.width=dc.parentElement.clientWidth;dc.height=dc.parentElement.clientHeight;redraw();}
+function redraw(){
+  dctx.clearRect(0,0,dc.width,dc.height);
+  Object.values(allHighlights).forEach(function(s){drawStrokes(s);});
+  drawStrokes(myStrokes);
+}
+function drawStrokes(strokes){
+  strokes.forEach(function(s){
+    if(!s.points||!s.points.length)return;
+    dctx.save();dctx.lineCap='round';dctx.lineJoin='round';dctx.lineWidth=s.size;dctx.strokeStyle=s.color;dctx.globalAlpha=0.22;
+    dctx.beginPath();
+    if(s.points.length===1){var c=map.latLngToContainerPoint(s.points[0]);dctx.arc(c.x,c.y,s.size/2,0,Math.PI*2);dctx.fillStyle=s.color;dctx.fill();}
+    else{var p0=map.latLngToContainerPoint(s.points[0]);dctx.moveTo(p0.x,p0.y);for(var i=1;i<s.points.length;i++){var pi=map.latLngToContainerPoint(s.points[i]);dctx.lineTo(pi.x,pi.y);}dctx.stroke();}
+    dctx.restore();
+  });
+}
+map.on('move zoom resize moveend zoomend',redraw);
+window.addEventListener('resize',resizeDC);
+dc.addEventListener('wheel',function(e){e.preventDefault();map.getContainer().dispatchEvent(new WheelEvent('wheel',{deltaY:e.deltaY,deltaX:e.deltaX,deltaMode:e.deltaMode,clientX:e.clientX,clientY:e.clientY,bubbles:true,cancelable:true}));},{passive:false});
+
+// ─── PERSISTENCE (strokes) ────────────────────────────────────────────────
+function saveStrLocal(){try{localStorage.setItem('gtav_hl5',JSON.stringify(myStrokes.map(function(s){return{c:s.color,z:s.size,p:s.points.map(function(pt){return[pt.lat,pt.lng];})};})));}catch(e){}}
+function loadStrLocal(){try{var d=localStorage.getItem('gtav_hl5');if(d)JSON.parse(d).forEach(function(s){myStrokes.push({color:s.c,size:s.z,points:s.p.map(function(p){return L.latLng(p[0],p[1]);})});});redraw();}catch(e){}}
+
+// ─── FIREBASE: HIGHLIGHTS ─────────────────────────────────────────────────
+var hlListening=false;
+function listenHighlights(){
+  if(!db||hlListening)return;hlListening=true;
+  db.ref('gtav/highlights').on('value',function(snap){
+    allHighlights={};var data=snap.val()||{};
+    Object.keys(data).forEach(function(uid){
+      if(uid===myId)return;
+      try{allHighlights[uid]=(data[uid].strokes||[]).map(function(s){return{color:s.c,size:s.z,points:(s.p||[]).map(function(p){return L.latLng(p[0],p[1]);})};})}catch(e){}
+    });redraw();
+  });
+}
+function pushMyHighlights(){
+  if(!db){alert('Not connected. Set up Firebase first.');return;}
+  db.ref('gtav/highlights/'+myId).set({name:myName,ts:Date.now(),strokes:myStrokes.map(function(s){return{c:s.color,z:s.size,p:s.points.map(function(pt){return[pt.lat,pt.lng];})};})} ).then(function(){var b=document.getElementById('syncHLBtn');b.textContent='✓ Synced!';setTimeout(function(){b.textContent='⬆ Sync Highlights';},2000);});
+}
+document.getElementById('syncHLBtn').addEventListener('click',pushMyHighlights);
+
+// ─── IMAGE COMPRESSION ───────────────────────────────────────────────────
+function compressImage(file){
+  return new Promise(function(resolve){
+    var reader=new FileReader();
+    reader.onload=function(e){
+      var img=new Image();
+      img.onload=function(){
+        var MAX=1000,ratio=Math.min(MAX/img.width,MAX/img.height,1);
+        var canvas=document.createElement('canvas');
+        canvas.width=img.width*ratio;canvas.height=img.height*ratio;
+        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+        resolve(canvas.toDataURL('image/jpeg',0.72));
+      };
+      img.src=e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// ─── POI MODAL (images) ───────────────────────────────────────────────────
+var _poiResolve=null, poiColor='#ff4444', pendingImages=[];
+
+function setPoiColor(c){document.querySelectorAll('#poiModal .color-dot').forEach(function(d){d.classList.toggle('active',d.dataset.color===c);});poiColor=c;}
+
+function openPoiModal(ep){
+  var ov=document.getElementById('poiModal');
+  document.getElementById('poiModalTitle').textContent=ep?'✏️ Edit Location':'📍 Add Location';
+  document.getElementById('poiLabelInput').value=ep?ep.label:'';
+  pendingImages=ep&&ep.images?ep.images.slice():[];
+  setPoiColor(ep?ep.color:poiColor);
+  renderImgPreviews();
+  ov.classList.add('open');
+  setTimeout(function(){document.getElementById('poiLabelInput').focus();},60);
+  return new Promise(function(res){_poiResolve=res;});
+}
+function closePoiModal(r){document.getElementById('poiModal').classList.remove('open');pendingImages=[];renderImgPreviews();if(_poiResolve){_poiResolve(r);_poiResolve=null;}}
+
+function renderImgPreviews(){
+  var wrap=document.getElementById('imgPreviews');
+  if(!pendingImages.length){wrap.innerHTML='';return;}
+  wrap.innerHTML=pendingImages.map(function(src,i){
+    return '<div class="img-thumb-wrap"><img src="'+src+'"><button class="img-thumb-remove" data-i="'+i+'">✕</button></div>';
+  }).join('');
+  wrap.querySelectorAll('.img-thumb-remove').forEach(function(btn){
+    btn.addEventListener('click',function(e){e.stopPropagation();pendingImages.splice(parseInt(btn.dataset.i),1);renderImgPreviews();});
+  });
+}
+
+// File input
+document.getElementById('imgFileInput').addEventListener('change',function(e){
+  var files=Array.from(e.target.files);
+  Promise.all(files.map(compressImage)).then(function(b64s){
+    pendingImages=pendingImages.concat(b64s).slice(0,8);// max 8 images
+    renderImgPreviews();
+  });
+  e.target.value='';
+});
+// Drag & drop
+var ua=document.getElementById('imgUploadArea');
+ua.addEventListener('dragover',function(e){e.preventDefault();ua.classList.add('drag-over');});
+ua.addEventListener('dragleave',function(){ua.classList.remove('drag-over');});
+ua.addEventListener('drop',function(e){
+  e.preventDefault();ua.classList.remove('drag-over');
+  var files=Array.from(e.dataTransfer.files).filter(function(f){return f.type.startsWith('image/');});
+  Promise.all(files.map(compressImage)).then(function(b64s){pendingImages=pendingImages.concat(b64s).slice(0,8);renderImgPreviews();});
+});
+
+document.getElementById('poiConfirm').addEventListener('click',function(){
+  closePoiModal({label:document.getElementById('poiLabelInput').value.trim()||'POI',color:poiColor,images:pendingImages.slice()});
+});
+document.getElementById('poiCancel').addEventListener('click',function(){closePoiModal(null);});
+document.getElementById('poiLabelInput').addEventListener('keydown',function(e){if(e.key==='Enter')document.getElementById('poiConfirm').click();if(e.key==='Escape')closePoiModal(null);});
+document.querySelectorAll('#poiModal .color-dot').forEach(function(d){d.addEventListener('click',function(){setPoiColor(d.dataset.color);});});
+document.querySelectorAll('.poi-color-bar .color-dot').forEach(function(d){d.addEventListener('click',function(){poiColor=d.dataset.color;document.querySelectorAll('.poi-color-bar .color-dot').forEach(function(x){x.classList.remove('active');});d.classList.add('active');setPoiColor(poiColor);});});
+
+// ─── LIGHTBOX ─────────────────────────────────────────────────────────────
+var lbImages=[],lbIdx=0;
+function openLightbox(poi){
+  lbImages=poi.images||[];lbIdx=0;
+  document.getElementById('lbTitle').textContent=poi.label;
+  document.getElementById('lbMeta').textContent='Added by '+poi.user+(poi.ts?' · '+new Date(poi.ts).toLocaleDateString():'');
+  var lb=document.getElementById('lightbox');
+  lb.classList.add('open');
+  if(!lbImages.length){
+    document.getElementById('lbMain').style.display='none';
+    document.getElementById('lbFooter').innerHTML='';
+    document.getElementById('lbCounter').textContent='';
+    document.getElementById('lbImgWrap').innerHTML='<div class="lb-info-only"><div class="lb-big-label">'+poi.label+'</div><div class="lb-by">Added by '+poi.user+'</div><div class="lb-no-img">No images attached</div></div>';
+    document.getElementById('lbMain').style.display='flex';
+  } else {
+    document.getElementById('lbMain').style.display='flex';
+    renderLb();
+  }
+}
+function closeLightbox(){document.getElementById('lightbox').classList.remove('open');}
+function renderLb(){
+  var img=lbImages[lbIdx];
+  document.getElementById('lbImgWrap').innerHTML='<img src="'+img+'" draggable="false">';
+  document.getElementById('lbCounter').textContent=(lbIdx+1)+' / '+lbImages.length;
+  document.getElementById('lbPrev').disabled=lbIdx===0;
+  document.getElementById('lbNext').disabled=lbIdx===lbImages.length-1;
+  // thumbnails
+  document.getElementById('lbFooter').innerHTML=lbImages.map(function(src,i){
+    return '<img src="'+src+'" class="lb-thumb'+(i===lbIdx?' active':'')+'" data-i="'+i+'">';
+  }).join('');
+  document.getElementById('lbFooter').querySelectorAll('.lb-thumb').forEach(function(t){
+    t.addEventListener('click',function(){lbIdx=parseInt(t.dataset.i);renderLb();});
+  });
+}
+document.getElementById('lbClose').addEventListener('click',closeLightbox);
+document.getElementById('lbPrev').addEventListener('click',function(){if(lbIdx>0){lbIdx--;renderLb();}});
+document.getElementById('lbNext').addEventListener('click',function(){if(lbIdx<lbImages.length-1){lbIdx++;renderLb();}});
+document.getElementById('lightbox').addEventListener('click',function(e){if(e.target===this)closeLightbox();});
+document.addEventListener('keydown',function(e){
+  var lb=document.getElementById('lightbox');
+  if(!lb.classList.contains('open'))return;
+  if(e.key==='Escape')closeLightbox();
+  if(e.key==='ArrowLeft'&&lbIdx>0){lbIdx--;renderLb();}
+  if(e.key==='ArrowRight'&&lbIdx<lbImages.length-1){lbIdx++;renderLb();}
+});
+
+// ─── FIREBASE: POIs ───────────────────────────────────────────────────────
+var poiMarkers={},poiListening=false;
+function listenPOIs(){
+  if(!db||poiListening)return;poiListening=true;
+  db.ref('gtav/pois').on('value',function(snap){
+    var data=snap.val()||{};
+    Object.keys(poiMarkers).forEach(function(id){if(!data[id]){map.removeLayer(poiMarkers[id].marker);delete poiMarkers[id];}});
+    Object.keys(data).forEach(function(id){
+      var p=data[id];
+      if(poiMarkers[id]){
+        var m=poiMarkers[id];
+        if(m.data.label!==p.label||m.data.color!==p.color||(m.data.images||[]).length!==(p.images||[]).length){
+          m.marker.setIcon(makePinIcon(p.color,false,!!(p.images&&p.images.length)));
+          m.data=p;
+        }
+      }else{_renderPOI(id,p);}
+    });
+    renderPoiList(data);
+  });
+}
+function _renderPOI(id,p){
+  var hasImg=!!(p.images&&p.images.length);
+  var marker=L.marker(L.latLng(p.lat,p.lng),{icon:makePinIcon(p.color,false,hasImg),zIndexOffset:1000});
+  marker.bindTooltip('<b>'+p.label+'</b>'+(hasImg?'<br><span style="color:#00cfff;font-size:0.68rem">📷 '+p.images.length+' image'+(p.images.length>1?'s':'')+'</span>':'')+'<br><span style="opacity:0.5;font-size:0.68rem">'+p.user+'</span>',{permanent:false,direction:'right',className:'poi-tt',offset:[4,-18]});
+  marker.on('click',function(e){
+    L.DomEvent.stopPropagation(e);
+    openLightbox(p);
+  });
+  marker.addTo(map);
+  poiMarkers[id]={marker:marker,data:p};
+}
+function placePOI(latlng,label,color,images){
+  var id='poi_'+Date.now()+'_'+myId;
+  var p={id:id,lat:latlng.lat,lng:latlng.lng,label:label,color:color,images:images||[],user:myName,uid:myId,ts:Date.now()};
+  if(db){db.ref('gtav/pois/'+id).set(p);}
+  else{_renderPOI(id,p);var off=JSON.parse(localStorage.getItem('gtav_pois5')||'{}');off[id]=p;localStorage.setItem('gtav_pois5',JSON.stringify(off));renderPoiList(off);}
+}
+function deletePOI(id){
+  if(db){db.ref('gtav/pois/'+id).remove();}
+  else{map.removeLayer(poiMarkers[id].marker);delete poiMarkers[id];var off=JSON.parse(localStorage.getItem('gtav_pois5')||'{}');delete off[id];localStorage.setItem('gtav_pois5',JSON.stringify(off));renderPoiList(off);}
+}
+function loadOfflinePOIs(){try{var d=JSON.parse(localStorage.getItem('gtav_pois5')||'{}');Object.keys(d).forEach(function(id){_renderPOI(id,d[id]);});renderPoiList(d);}catch(e){}}
+function renderPoiList(data){
+  var list=document.getElementById('poiList'),entries=Object.values(data||{});
+  document.getElementById('poiCount').textContent=entries.length;
+  if(!entries.length){list.innerHTML='<div class="poi-empty">No POIs yet.<br>Select "Add POI"<br>and click the map.</div>';return;}
+  entries.sort(function(a,b){return(b.ts||0)-(a.ts||0);});
+  list.innerHTML=entries.map(function(p){
+    var mine=p.uid===myId,ic=p.images&&p.images.length;
+    return '<div class="poi-item" data-id="'+p.id+'">'
+      +'<span style="color:'+p.color+';font-size:15px">📍</span>'
+      +'<div class="poi-item-info"><div class="poi-item-label">'+p.label+'</div>'
+      +'<div class="poi-item-meta">'+p.user+(ic?'<span class="img-badge">📷 '+ic+'</span>':'')+'</div></div>'
+      +(mine?'<button class="poi-item-del" data-del="'+p.id+'">✕</button>':'')
+      +'</div>';
+  }).join('');
+  list.querySelectorAll('.poi-item').forEach(function(el){
+    el.addEventListener('click',function(e){
+      if(e.target.dataset.del)return;
+      var pm=poiMarkers[el.dataset.id];
+      if(pm)openLightbox(pm.data);
+    });
+  });
+  list.querySelectorAll('[data-del]').forEach(function(btn){
+    btn.addEventListener('click',function(e){e.stopPropagation();if(confirm('Delete this POI?'))deletePOI(btn.dataset.del);});
+  });
+}
+
+// ─── MAP CLICK → POI ─────────────────────────────────────────────────────
+map.on('click',function(e){
+  if(currentMode!=='poi')return;
+  openPoiModal(null).then(function(r){if(!r)return;placePOI(e.latlng,r.label,r.color,r.images);});
+});
+
+function makePinIcon(color,selected,hasImg){
+  var s=selected?1.3:1,w=24*s,h=36*s;
+  var cam=hasImg?'<text x="12" y="34" text-anchor="middle" font-size="9" fill="'+color+'" font-family="Arial">📷</text>':'';
+  return L.divIcon({html:'<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 24 36"><circle cx="12" cy="10" r="9" fill="'+color+'" stroke="rgba(0,0,0,0.55)" stroke-width="'+(selected?2.5:1.5)+'"/><polygon points="12,30 6,15 18,15" fill="'+color+'"/><circle cx="12" cy="10" r="3.5" fill="rgba(0,0,0,0.35)"/>'+cam+'</svg>',iconSize:[w,h],iconAnchor:[w/2,h*0.85],className:''});
+}
+
+// ─── DRAW EVENTS ──────────────────────────────────────────────────────────
+var currentMode='thorough',brushSize=18,isDrawing=false,currentStroke=null;
+var COLORS={thorough:'#00ff78',light:'#ffd200',none:'#ff3c3c'};
+var HINTS={pan:'Drag to pan • Scroll to zoom',thorough:'Click & drag to highlight • Scroll to zoom',light:'Click & drag to highlight • Scroll to zoom',none:'Click & drag to highlight • Scroll to zoom',erase:'Click & drag to erase • Scroll to zoom',poi:'Click map to place a pin • Click existing pin to view'};
+
+function getLL(e){var r=dc.getBoundingClientRect();return map.containerPointToLatLng(L.point(e.clientX-r.left,e.clientY-r.top));}
+function getCXY(e){var r=dc.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};}
+
+dc.addEventListener('mousedown',function(e){if(e.button!==0)return;e.preventDefault();isDrawing=true;if(currentMode==='erase'){eraseAt(getCXY(e));}else{currentStroke={color:COLORS[currentMode],size:brushSize,points:[getLL(e)]};myStrokes.push(currentStroke);}});
+dc.addEventListener('mousemove',function(e){updateCursor(e.clientX,e.clientY);if(!isDrawing)return;if(currentMode==='erase'){eraseAt(getCXY(e));}else if(currentStroke){currentStroke.points.push(getLL(e));redraw();}});
+dc.addEventListener('mouseleave',function(){document.getElementById('cursorRing').style.display='none';});
+window.addEventListener('mouseup',function(){if(isDrawing){isDrawing=false;currentStroke=null;saveStrLocal();}});
+
+function eraseAt(cxy){var hitR=brushSize*1.5;myStrokes=myStrokes.filter(function(s){s.points=s.points.filter(function(pt){var cp=map.latLngToContainerPoint(pt);return Math.hypot(cp.x-cxy.x,cp.y-cxy.y)>hitR;});return s.points.length>0;});redraw();}
+
+function applyMode(mode){
+  currentMode=mode;
+  document.querySelectorAll('.mode-btn').forEach(function(b){b.classList.remove('active');});
+  var btn=document.querySelector('[data-mode="'+mode+'"]');if(btn)btn.classList.add('active');
+  var pass=(mode==='pan'||mode==='poi');
+  dc.style.pointerEvents=pass?'none':'auto';
+  dc.style.cursor=pass?'default':'crosshair';
+  if(pass){map.dragging.enable();}else{map.dragging.disable();}
+  document.getElementById('hint').textContent=HINTS[mode]||'';
+  document.getElementById('cursorRing').style.display='none';
+}
+document.querySelectorAll('.mode-btn').forEach(function(btn){btn.addEventListener('click',function(){applyMode(btn.dataset.mode);});});
+document.getElementById('brushSize').addEventListener('input',function(e){brushSize=parseInt(e.target.value);});
+document.getElementById('clearBtn').addEventListener('click',function(){if(confirm('Clear YOUR highlights?')){myStrokes=[];redraw();saveStrLocal();if(db)db.ref('gtav/highlights/'+myId).remove();}});
+
+// ─── CURSOR ───────────────────────────────────────────────────────────────
+var ring=document.getElementById('cursorRing');
+function updateCursor(cx,cy){if(currentMode==='pan'||currentMode==='poi'){ring.style.display='none';return;}ring.style.display='block';ring.style.left=cx+'px';ring.style.top=cy+'px';var sz=brushSize*2;ring.style.width=sz+'px';ring.style.height=sz+'px';var cols={erase:['rgba(200,200,200,0.1)','rgba(200,200,200,0.75)'],thorough:['rgba(0,255,120,0.1)','rgba(0,255,120,0.85)'],light:['rgba(255,210,0,0.1)','rgba(255,210,0,0.85)'],none:['rgba(255,60,60,0.1)','rgba(255,60,60,0.85)']};var c=cols[currentMode]||cols.erase;ring.style.background=c[0];ring.style.border='2px solid '+c[1];}
+
+// ─── SETUP PANEL ─────────────────────────────────────────────────────────
+function showSetup(){document.getElementById('setupPanel').classList.remove('hidden');}
+function hideSetup(){document.getElementById('setupPanel').classList.add('hidden');}
+document.getElementById('openSetup').addEventListener('click',showSetup);
+document.getElementById('skipSetup').addEventListener('click',function(e){e.preventDefault();hideSetup();});
+document.getElementById('saveSetup').addEventListener('click',function(){var n=document.getElementById('cfgName').value.trim()||'Anonymous',u=document.getElementById('cfgUrl').value.trim(),k=document.getElementById('cfgKey').value.trim();if(!u||!k){alert('Enter database URL and API key.');return;}saveCfg(n,u,k);initFirebase(u,k);hideSetup();});
+document.getElementById('testConn').addEventListener('click',function(){var u=document.getElementById('cfgUrl').value.trim(),k=document.getElementById('cfgKey').value.trim();if(!u||!k){setStatus(false,'Enter URL and key first');return;}setStatus(null,'Testing...');try{var ta=firebase.initializeApp({apiKey:k,databaseURL:u},'test_'+Date.now());firebase.database(ta).ref('.info/connected').once('value').then(function(s){setStatus(true,'Connected!');ta.delete();}).catch(function(e){setStatus(false,'Failed: '+e.message);try{ta.delete();}catch(x){}});}catch(e){setStatus(false,'Error: '+e.message);}});
+function setStatus(ok,msg){document.getElementById('statusDot').className='status-dot'+(ok===true?' ok':ok===false?' err':'');document.getElementById('statusMsg').textContent=msg;}
+function prefillSetup(){if(cfg.name)document.getElementById('cfgName').value=cfg.name;if(cfg.url)document.getElementById('cfgUrl').value=cfg.url;if(cfg.key)document.getElementById('cfgKey').value=cfg.key;}
+
+// ─── TOOLTIP STYLE ────────────────────────────────────────────────────────
+var ts=document.createElement('style');ts.textContent='.poi-tt{background:rgba(8,11,16,0.94)!important;border:1px solid #00cfff!important;color:#b8ccd8!important;font-family:Rajdhani,sans-serif!important;font-size:0.85rem!important;font-weight:600!important;padding:6px 12px!important;border-radius:2px!important;box-shadow:none!important;white-space:nowrap;line-height:1.6}.poi-tt::before{display:none!important}';document.head.appendChild(ts);
+
+// ─── INIT ─────────────────────────────────────────────────────────────────
+resizeDC();applyMode('thorough');loadCfg();prefillSetup();loadStrLocal();
+if(!cfg.url){setTimeout(showSetup,600);}else{hideSetup();loadOfflinePOIs();}
+</script>
+</body>
+</html>
